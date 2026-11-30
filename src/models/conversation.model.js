@@ -15,6 +15,8 @@ const conversationSchema = new Schema({
     // Absent on old documents means 'text'.
     type: { type: String, enum: ['text', 'nudge', 'audio'], default: 'text' },
     durationMs: Number,
+    // Voice note language (sender's app language), used by clients to transcribe it.
+    lang: String,
     messageId: { type: Schema.Types.ObjectId, ref: "Conversation" },
     attachments: [String],
     reactions: [reactionSchema],

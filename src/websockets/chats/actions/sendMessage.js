@@ -40,7 +40,8 @@ module.exports = (socket, namespace) => {
             const audioFields = isAudio ? {
                 type: constants.CONVERSATION_TYPE_AUDIO,
                 attachments: payload.attachments,
-                durationMs: clampDurationMs(payload.durationMs)
+                durationMs: clampDurationMs(payload.durationMs),
+                ...(payload.lang ? { lang: payload.lang } : {})
             } : {};
 
             const conversation = new Conversation({

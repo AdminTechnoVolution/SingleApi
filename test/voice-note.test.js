@@ -29,6 +29,14 @@ test('sendMessage: audio needs exactly one attachment URL', () => {
     assert.ok(chatSendMessageSchema.validate({ ...ok, type: 'nudge' }).error, 'nudges go through sendNudge');
 });
 
+test('sendMessage: lang only with audio and well formed', () => {
+    const ok = { chatId: CHAT, content: constants.AUDIO_CONTENT, type: 'audio', attachments: [url()], durationMs: 4200 };
+    assert.equal(chatSendMessageSchema.validate({ ...ok, lang: 'es' }).error, undefined);
+    assert.equal(chatSendMessageSchema.validate({ ...ok, lang: 'pt-BR' }).error, undefined);
+    assert.ok(chatSendMessageSchema.validate({ ...ok, lang: 'not a lang' }).error);
+    assert.ok(chatSendMessageSchema.validate({ chatId: CHAT, content: 'hola', lang: 'es' }).error, 'lang only with audio');
+});
+
 test('voice note URL must be our blob for the same chat', () => {
     assert.equal(isOwnVoiceNoteUrl(url(), CONTAINER, CHAT), true);
     assert.equal(isOwnVoiceNoteUrl(url(OTHER_CHAT), CONTAINER, CHAT), false);
@@ -52,6 +60,7 @@ test('conversation accepts audio with durationMs', () => {
     const doc = new Conversation({ chatId: CHAT, content: constants.AUDIO_CONTENT, type: 'audio', attachments: [url()], durationMs: 4200 });
     assert.equal(doc.validateSync(), undefined);
     assert.equal(doc.durationMs, 4200);
+    assert.equal(new Conversation({ chatId: CHAT, type: 'audio', lang: 'es' }).lang, 'es');
 });
 
 test('m4a blobs are stored as audio/mp4', () => {

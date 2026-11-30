@@ -90,6 +90,12 @@ const chatSendMessageSchema = Joi.object({
         is: 'audio',
         then: Joi.number().integer().min(0).optional(),
         otherwise: Joi.forbidden()
+    }),
+    // Language the voice note was recorded in (sender's app language, e.g. "es"); lets clients transcribe it.
+    lang: Joi.when('type', {
+        is: 'audio',
+        then: Joi.string().pattern(/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/).optional(),
+        otherwise: Joi.forbidden()
     })
 });
 
