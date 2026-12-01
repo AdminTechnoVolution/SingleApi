@@ -531,11 +531,25 @@ const updateImageUser = async (req) => {
     await utilNudity.checkNudityImages(files, userId, req);
 
     const processor = new ImageProcessor();
-    const filesTransformed = await processor.processImages(files, userId);
+    const filesTransformed = await processor.processImages(files, userId, false);
 
-    filesTransformed.forEach(file => file.path = body.path);
+    // Upload to a new path and point the photo at it. Overwriting the old blobs kept the same URL,
+    // so clients and their HTTP caches kept showing the old image, and the URLs saved in the DB
+    // could point at a different storage account than the one this server writes to.
+    const [uploaded] = await azureUploader.uploadBatch(filesTransformed);
 
-    const results = await azureUploader.uploadBatch(filesTransformed);
+    const index = user.photos.findIndex(photo => photo.path === body.path);
+    const old = user.photos[index].toObject();
+    user.photos.set(index, { isProfile: old.isProfile, path: uploaded.path, sizes: uploaded.sizes });
+    await UserRepository.save(user);
+
+    for (const size of old.sizes || []) {
+        try {
+            await azureUploader.deleteOne(old.path + size.name);
+        } catch (err) {
+            logger.error(`updateImageUser: could not delete old blob ${old.path + size.name}. Error: ${err}`, { className: filename });
+        }
+    }
 
     message = c.CODE_SUCCESS_UPDATE_IMAGE_USER;
     return new BaseResponse(true, [message]);
