@@ -369,7 +369,7 @@ const userInfoUpdateJoi = Joi.object({
         .messages({
             'string.empty': c.CODE_SEXUAL_ORIENTATION_REQUIRED
         }),
-    biography: Joi.string().trim().max(500).optional()
+    biography: Joi.string().trim().max(500).allow('').optional()
         .messages({
             'string.empty': c.CODE_BIOGRAPHY_REQUIRED,
             'string.max': c.CODE_BIOGRAPHY_MAX
