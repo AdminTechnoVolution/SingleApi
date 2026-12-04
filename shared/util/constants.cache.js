@@ -16,6 +16,9 @@ module.exports = {
     CACHE_KEY_ZODIAC_SIGNS: "cache:zodiacSigns",
     REDIS_KEY_ACCESS_TOKEN: "accessTokens:",
     REDIS_KEY_REFRESH_TOKEN: "refreshTokens:",
+    // Old refresh token → the pair it was rotated into (short grace window for lost responses).
+    REDIS_KEY_ROTATED_REFRESH_TOKEN: "refreshRotated:",
+    REDIS_KEY_REFRESH_LOCK: "refreshLock:",
     REDIS_KEY_PASSWORD_RESET_CODE: "passwordResetCode:",
     REDIS_KEY_USER_SOCKETS: "userSockets:"
 };

@@ -6,6 +6,7 @@ const BusinessException = require('../../shared/exceptionHandler/BusinessExcepti
 const ClientException = require('../../shared/exceptionHandler/ClientException');
 const JWT_ACCESS_TOKEN_TTL_SECS = process.env.JWT_ACCESS_TOKEN_TTL_SECS;
 const JWT_REFRESH_TOKEN_TTL_SECS = process.env.JWT_REFRESH_TOKEN_TTL_SECS;
+const REFRESH_TOKEN_REUSE_GRACE_SECS = process.env.REFRESH_TOKEN_REUSE_GRACE_SECS || 120;
 const RESETCODE_REDIS_TTL_SECS = process.env.RESETCODE_REDIS_TTL_SECS;
 const MAX_ATTEMPTS_VERIFYING_RESETCODE = process.env.MAX_ATTEMPTS_VERIFYING_RESETCODE;
 const mailer = require('../../shared/email/mailer');
@@ -25,6 +26,7 @@ const FCMToken = require('../models/fcmToken.model');
 const FCMTokenRepository = require('../repository/fcmToken.repository');
 const UserRepository = require('../repository/user.repository');
 const Platform = require('../enums/EnumPlatform');
+const { rotateRefreshToken } = require('./refreshRotation');
 
 const logoutUser = async (req) => {
     try {
@@ -47,46 +49,42 @@ const logoutUser = async (req) => {
 }
 
 const refreshTokenUser = async (req) => {
+    const { refreshToken } = req.body;
+    let pair;
     try {
-        let { refreshToken } = req.body;
+        pair = await rotateRefreshToken(refreshToken, {
+            redis: redisClient,
+            graceSecs: REFRESH_TOKEN_REUSE_GRACE_SECS,
+            issue: async () => {
+                const user = {
+                    _id: jwt.getValueFromJwtToken(refreshToken, 'id', false),
+                    email: jwt.getValueFromJwtToken(refreshToken, 'email', false)
+                };
+                const platform = req.body.platform || Platform.ANDROID;
+                const userRecord = await UserRepository.findOneByFilter({ _id: user._id });
+                if (userRecord && userRecord.platform !== platform) {
+                    userRecord.platform = platform;
+                    await UserRepository.save(userRecord);
+                }
 
-        const tokenConcat = consCache.REDIS_KEY_REFRESH_TOKEN + refreshToken;
-        const exists = await redisClient.exists(tokenConcat);
-        if (exists !== 1) {
-            throw new BusinessException(c.CODE_ERROR_AUTH, 401);
-        }
-
-        const user = {
-            _id: jwt.getValueFromJwtToken(refreshToken, 'id', false),
-            email: jwt.getValueFromJwtToken(refreshToken, 'email', false)
-        };
-        const platform = req.body.platform || Platform.ANDROID;
-        const userRecord = await UserRepository.findOneByFilter({ _id: user._id });
-        if (userRecord && userRecord.platform !== platform) {
-            userRecord.platform = platform;
-            await UserRepository.save(userRecord);
-        }
-
-        const payload = {
-            id: user._id,
-            email: user.email
-        };
-
-        const payloadRefresh = {
-            id: user._id,
-            email: user.email,
-            hash: util.generateRandomHash(),
-        };
-
-        await redisClient.del(tokenConcat);
-        const token = await generateTokenAndSaveToken(payload, JWT_ACCESS_TOKEN_TTL_SECS, consCache.REDIS_KEY_ACCESS_TOKEN);
-        refreshToken = await generateTokenAndSaveToken(payloadRefresh, JWT_REFRESH_TOKEN_TTL_SECS, consCache.REDIS_KEY_REFRESH_TOKEN);
-
-        return new BaseResponse(true, [], { token, refreshToken });
+                const payload = { id: user._id, email: user.email };
+                const payloadRefresh = { id: user._id, email: user.email, hash: util.generateRandomHash() };
+                const token = await generateTokenAndSaveToken(payload, JWT_ACCESS_TOKEN_TTL_SECS, consCache.REDIS_KEY_ACCESS_TOKEN);
+                const newRefreshToken = await generateTokenAndSaveToken(payloadRefresh, JWT_REFRESH_TOKEN_TTL_SECS, consCache.REDIS_KEY_REFRESH_TOKEN);
+                return { token, refreshToken: newRefreshToken };
+            }
+        });
     } catch (err) {
+        // Infrastructure failures (Redis/Mongo down, concurrent rotation still running) are transient:
+        // answering 401 would make clients drop a perfectly valid session.
         logger.error({ message: `Error refreshing token: ${err}`, className: filename, req: req });
+        throw new ClientException(c.CODE_ERROR_SERVICE_UNAVAILABLE, 503);
+    }
+    if (!pair) {
+        logger.warn({ message: 'Refresh token unknown or revoked', className: filename, req: req });
         throw new BusinessException(c.CODE_ERROR_AUTH, 401);
     }
+    return new BaseResponse(true, [], pair);
 }
 
 const loginUser = async (req) => {
