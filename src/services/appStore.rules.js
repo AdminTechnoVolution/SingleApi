@@ -4,6 +4,8 @@
  * A subscription is stored with provider 'app_store' and the "web" shape used by
  * Stripe/dLocal Go (status + currentPeriodEnd), so premium.service honours it.
  */
+const crypto = require('crypto');
+
 const PROVIDER = 'app_store';
 const AUTO_RENEWABLE = 'Auto-Renewable Subscription';
 
@@ -106,6 +108,31 @@ const applyNotification = ({ notificationType, subtype }, tx, renewal, now = Dat
     }
 };
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const URL_NAMESPACE = Buffer.from('6ba7b8119dad11d180b400c04fd430c8', 'hex');
+
+/**
+ * appAccountToken the iOS app sends for a user (mirror of InAppPurchaseService.appAccountToken):
+ * the user id itself when it is a UUID, otherwise RFC 4122 v5 (URL namespace) of "kultura:<userId>".
+ */
+const appAccountTokenFor = (userId) => {
+    const id = String(userId || '');
+    if (UUID_RE.test(id)) return id.toLowerCase();
+    const hash = crypto.createHash('sha1').update(Buffer.concat([URL_NAMESPACE, Buffer.from(`kultura:${id}`, 'utf8')])).digest();
+    hash[6] = (hash[6] & 0x0f) | 0x50;
+    hash[8] = (hash[8] & 0x3f) | 0x80;
+    const hex = hash.subarray(0, 16).toString('hex');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+};
+
+/**
+ * A subscription linked to another account moves to the caller when the transaction was bought
+ * from the caller's account (matching appAccountToken) or the app explicitly asks for it
+ * (user-initiated purchase / restore). Background renewals never move it.
+ */
+const canTransfer = (tx, userId, { transfer = false } = {}) =>
+    transfer === true || (Boolean(tx?.appAccountToken) && String(tx.appAccountToken).toLowerCase() === appAccountTokenFor(userId));
+
 /** Drops undefined values (so $set never unsets fields). */
 const compact = (object) => Object.fromEntries(Object.entries(object || {}).filter(([, value]) => value !== undefined));
 
@@ -118,5 +145,7 @@ module.exports = {
     statusOf,
     buildSubscriptionUpdate,
     applyNotification,
+    appAccountTokenFor,
+    canTransfer,
     compact
 };

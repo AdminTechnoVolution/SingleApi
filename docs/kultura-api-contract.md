@@ -315,8 +315,10 @@ Send `authMethod=apple`, `socialToken=<identityToken>`, and `email` = **the emai
 Call it after every purchase, after every `Transaction.updates` / `Transaction.currentEntitlements` item for a subscription, and on Restore.
 
 ```json
-{ "signedTransaction": "<Transaction.jwsRepresentation>" }
+{ "signedTransaction": "<Transaction.jwsRepresentation>", "transfer": true }
 ```
+
+`transfer` (optional, default `false`): send `true` only on a user-initiated purchase or "Restore purchases". If the `originalTransactionId` is linked to another account, it moves to the caller (that account loses Premium). It also moves without `transfer` when the transaction's `appAccountToken` is the caller's. Background `Transaction.updates` must not send it.
 
 The server verifies the JWS with `@apple/app-store-server-library`:
 
@@ -338,7 +340,7 @@ Errors:
 |---|---|---|
 | `ERROR_APPLE_TRANSACTION_INVALID` | 400 | bad signature, wrong bundle or environment, or not an auto-renewable subscription |
 | `ERROR_APPLE_PRODUCT_UNKNOWN` | 400 | productId is not mapped |
-| `ERROR_APPLE_TRANSACTION_OWNED` | 409 | this `originalTransactionId` already belongs to another account |
+| `ERROR_APPLE_TRANSACTION_OWNED` | 409 | this `originalTransactionId` already belongs to another account, the `appAccountToken` is not the caller's, and `transfer` was not sent |
 | `signedTransaction.required` | 400 | body without `signedTransaction` |
 
 Premium status then shows up everywhere it is checked today:

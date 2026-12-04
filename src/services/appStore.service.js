@@ -54,15 +54,24 @@ const verifyPurchase = async (req, deps = defaultDeps()) => {
 
     const key = Rules.recordKey(tx.originalTransactionId);
     const existing = await deps.Subscription.findOne({ externalSubscriptionId: key }).lean();
-    if (existing && String(existing.userId) !== String(userId)) {
-        logger.error(`App Store transaction ${tx.originalTransactionId} already linked to another account (caller ${userId})`, { className: filename });
-        throw new BusinessException(c.CODE_ERROR_APPLE_TRANSACTION_OWNED, 409);
+    const transferring = Boolean(existing) && String(existing.userId) !== String(userId);
+    if (transferring) {
+        if (!Rules.canTransfer(tx, userId, { transfer: req.body.transfer })) {
+            logger.error(`App Store transaction ${tx.originalTransactionId} already linked to another account (caller ${userId})`, { className: filename });
+            throw new BusinessException(c.CODE_ERROR_APPLE_TRANSACTION_OWNED, 409);
+        }
+        logger.info(`App Store transaction ${tx.originalTransactionId} transferred from ${existing.userId} to ${userId}`, { className: filename, req });
     }
 
     const update = Rules.buildSubscriptionUpdate(tx, { userId: new ObjectId(userId), plan, now });
     // Replayed older transaction: never shorten a period we already know about (revocations always apply).
     if (existing && update.status !== 'revoked' && existing.currentPeriodEnd && new Date(existing.currentPeriodEnd) > update.currentPeriodEnd) {
-        return new BaseResponse(true, [c.CODE_SUCCESS], entitlementOf(existing, now));
+        if (!transferring) return new BaseResponse(true, [c.CODE_SUCCESS], entitlementOf(existing, now));
+        const moved = await deps.Subscription.findOneAndUpdate(
+            { externalSubscriptionId: key },
+            { $set: { userId: update.userId, ...(update.appAccountToken ? { appAccountToken: update.appAccountToken } : {}), updated_at: new Date(now) } },
+            { new: true }).lean();
+        return new BaseResponse(true, [c.CODE_SUCCESS], entitlementOf(moved, now));
     }
 
     const record = await deps.Subscription.findOneAndUpdate(

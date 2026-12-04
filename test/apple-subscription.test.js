@@ -179,3 +179,30 @@ test('premium checks include active App Store subscriptions', async () => {
     assert.deepEqual(filter.status, { $in: ['active', 'trialing'] });
     assert.ok(filter.currentPeriodEnd.$gt instanceof Date);
 });
+
+test('appAccountTokenFor mirrors the iOS uuidV5 (URL namespace, "kultura:<userId>")', () => {
+    assert.equal(Rules.appAccountTokenFor(USER), '4cd6a56f-57e9-5204-8fc1-3cb8cc2dd11e');
+    assert.equal(Rules.appAccountTokenFor('7F0C1C2E-1111-4A2B-9C3D-123456789ABC'), '7f0c1c2e-1111-4a2b-9c3d-123456789abc');
+});
+
+test('verify: a subscription linked to another account moves to the caller on matching appAccountToken or explicit transfer', async () => {
+    const ownedBy = (overrides = {}) => deps({ Subscription: store([{ externalSubscriptionId: 'app_store:2000000123456789', userId: OTHER, status: 'active', currentPeriodEnd: new Date(NOW + 29 * DAY), ...overrides }]) });
+
+    const byToken = ownedBy();
+    const tokenResult = await AppStoreService.verifyPurchase(req(USER, { signedTransaction: JSON.stringify(tx({ appAccountToken: Rules.appAccountTokenFor(USER) })) }), byToken);
+    assert.equal(tokenResult.data.premium, true);
+    assert.equal(String(byToken.Subscription.docs.get('app_store:2000000123456789').userId), USER);
+
+    const explicit = ownedBy();
+    await AppStoreService.verifyPurchase(req(USER, { signedTransaction: JSON.stringify(tx()), transfer: true }), explicit);
+    assert.equal(String(explicit.Subscription.docs.get('app_store:2000000123456789').userId), USER);
+
+    // Older replay with a later period already stored: still moves, keeps the longer period.
+    const replay = ownedBy({ currentPeriodEnd: new Date(NOW + 60 * DAY) });
+    const replayResult = await AppStoreService.verifyPurchase(req(USER, { signedTransaction: JSON.stringify(tx()), transfer: true }), replay);
+    assert.equal(String(replay.Subscription.docs.get('app_store:2000000123456789').userId), USER);
+    assert.deepEqual(new Date(replayResult.data.expiresAt), new Date(NOW + 60 * DAY));
+
+    await assert.rejects(AppStoreService.verifyPurchase(req(USER, { signedTransaction: JSON.stringify(tx()), transfer: false }), ownedBy()), { message: 'ERROR_APPLE_TRANSACTION_OWNED', statusCode: 409 });
+    assert.equal(appleVerifySchema.validate({ signedTransaction: 'x', transfer: true }).error, undefined);
+});

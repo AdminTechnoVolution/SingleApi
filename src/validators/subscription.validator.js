@@ -71,7 +71,9 @@ const appleVerifySchema = Joi.object({
         .messages({
             'any.required': c.CODE_SIGNED_TRANSACTION_REQUIRED,
             'string.empty': c.CODE_SIGNED_TRANSACTION_REQUIRED
-        })
+        }),
+    /** true on user-initiated purchase / restore: moves a subscription linked to another account. */
+    transfer: Joi.boolean().optional()
 });
 
 module.exports = {

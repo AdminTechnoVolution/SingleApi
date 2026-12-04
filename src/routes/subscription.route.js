@@ -105,13 +105,16 @@ router.post('/dlocalgo/cancel', validateToken, SubscriptionController.cancelDloc
  *               signedTransaction:
  *                 type: string
  *                 description: Transaction.jwsRepresentation
+ *               transfer:
+ *                 type: boolean
+ *                 description: true on user-initiated purchase/restore; moves a subscription linked to another account to the caller
  *     responses:
  *       200:
  *         description: Entitlement { premium, provider, plan, productId, status, expiresAt, renewsAt, cancelAtPeriodEnd, originalTransactionId, environment }
  *       400:
  *         description: ERROR_APPLE_TRANSACTION_INVALID | ERROR_APPLE_PRODUCT_UNKNOWN
  *       409:
- *         description: ERROR_APPLE_TRANSACTION_OWNED
+ *         description: ERROR_APPLE_TRANSACTION_OWNED (linked to another account, appAccountToken not the caller's and transfer not requested)
  * /api/subscription/apple/notifications:
  *   post:
  *     summary: App Store Server Notifications v2 endpoint (called by Apple)
