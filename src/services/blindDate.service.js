@@ -17,13 +17,11 @@ const Match = require('../models/match.model');
 const UserRepository = require('../repository/user.repository');
 const User = require('../models/user.model');
 const PremiumService = require('./premium.service');
-const ConfigService = require('./config.service');
 const LikesService = require('./likes.service');
 const Rules = require('./blindDate.rules');
 const Intents = require('../../shared/util/intents');
 
 const NAMESPACE = '/ws/blind-dates';
-const DEFAULT_ROOMS_PER_DAY = 10;
 const STALE_CALL_MS = 3 * 60 * 60 * 1000;
 const JOIN_LOCK_SECS = 10;
 
@@ -52,6 +50,20 @@ const emitLobby = (event, roomId) => {
         getSocketIO()?.of(NAMESPACE).to(LOBBY_CHANNEL).emit(event, { roomId: String(roomId) });
     } catch (err) {
         logger.error(`blind date lobby ${event} failed: ${err}`, { className: filename });
+    }
+};
+
+/**
+ * After an unmatch the two users can see each other's rooms again: re-announce
+ * their open rooms so lobby clients re-fetch (the server applies the filter).
+ */
+const announceOpenRoomsOf = async (...userIds) => {
+    try {
+        const hosts = userIds.filter(Boolean).map(id => new ObjectId(String(id)));
+        const rooms = await BlindDate.find({ hostId: { $in: hosts }, status: 'open', guestId: null }).select('_id').lean();
+        rooms.forEach(room => emitLobby('bd:roomOpened', room._id));
+    } catch (err) {
+        logger.error(`announce open rooms failed: ${err}`, { className: filename });
     }
 };
 
@@ -162,13 +174,6 @@ const createRoom = async (req) => {
     const conditions = intent ? { ...(req.body?.conditions || {}), intent } : req.body?.conditions;
     await closeStaleRooms(userId);
     if (await liveRoomOf(userId)) throw new BusinessException(c.CODE_ERROR_BLIND_DATE_BUSY);
-
-    const configs = (await ConfigService.getConfigs()).data || [];
-    const limit = parseInt(configs.find(cfg => cfg.key === constants.BLIND_DATE_ROOMS_PER_DAY)?.value, 10) || DEFAULT_ROOMS_PER_DAY;
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
-    const today = await BlindDate.countDocuments({ hostId: new ObjectId(userId), created_at: { $gte: startOfDay } });
-    if (today >= limit) throw new BusinessException(c.CODE_ERROR_BLIND_DATE_DAILY_LIMIT);
 
     const host = await UserRepository.findById(userId, 'userInfo.fullName userInfo.gender userInfo.birthdate');
     if (!host) throw new BusinessException(c.CODE_ERROR_USER_NOTFOUND);
@@ -482,6 +487,7 @@ const turnCredentials = async (req) => {
 module.exports = {
     NAMESPACE,
     LOBBY_CHANNEL,
+    announceOpenRoomsOf,
     roomChannel,
     getPreferences,
     reportPeer,

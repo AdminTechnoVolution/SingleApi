@@ -50,6 +50,8 @@ const unmatched = async (req) => {
     const otherId = match.users.map(String).find(id => id !== String(userId));
     await RelationshipService.purgeRelationship(userId, otherId);
     await require('./call.service').endCallsBetween(userId, otherId);
+    // Their open rooms are visible to each other again: refresh the lobbies.
+    await require('./blindDate.service').announceOpenRoomsOf(userId, otherId);
 
     return new BaseResponse(true);
 }

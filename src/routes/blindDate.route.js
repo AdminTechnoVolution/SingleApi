@@ -15,7 +15,7 @@ const BlindDateController = require('../controllers/blindDate.controller');
  *       content: { application/json: { schema: { $ref: '#/components/schemas/BlindDateCreateSchema' } } }
  *     responses:
  *       200: { description: "Room created (role host, status open)" }
- *       400: { description: "ERROR_PREMIUM_REQUIRED | ERROR_BLIND_DATE_BUSY | ERROR_BLIND_DATE_DAILY_LIMIT" }
+ *       400: { description: "ERROR_PREMIUM_REQUIRED | ERROR_BLIND_DATE_BUSY" }
  *   get:
  *     tags: [Blind dates]
  *     summary: Open rooms I am compatible with (host first name + conditions only).

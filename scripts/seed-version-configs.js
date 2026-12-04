@@ -20,8 +20,7 @@ const entries = [
     { key: 'IOS_LATEST_VERSION_CODE', value: 0, description: 'Latest iOS build on the App Store; older builds get a soft update prompt (0 = disabled).' },
     { key: 'WEB_MIN_VERSION_CODE', value: 0, description: 'PWA builds below this must reload/update (0 = disabled).' },
     { key: 'WEB_LATEST_VERSION_CODE', value: 200, description: 'Latest PWA build number.' },
-    { key: 'WEB_QUICK_MESSAGES_MIN_VERSION_CODE', value: 200, description: 'First PWA build that displays quick messages; older builds get a like push instead.' },
-    { key: 'BLIND_DATE_ROOMS_PER_DAY', value: 10, description: 'Blind-date rooms a Premium user can create per day.' }
+    { key: 'WEB_QUICK_MESSAGES_MIN_VERSION_CODE', value: 200, description: 'First PWA build that displays quick messages; older builds get a like push instead.' }
 ];
 
 (async () => {
